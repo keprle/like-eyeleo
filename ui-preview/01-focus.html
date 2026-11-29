@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>日常主面板 · 望远</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="preview.js" defer></script>
+</head>
+<body data-page="focus">
+<main class="stage">
+  <a class="review-link" href="index.html"><span aria-hidden="true">‹</span> 场景总览</a>
+  <section class="window" aria-label="望远主面板">
+    <header class="window-header">
+      <span class="brand"><span class="mark" aria-hidden="true"><span class="eye"></span></span><span>望远</span></span>
+      <div class="focus-header-actions">
+        <fieldset class="radio-set focus-backgrounds">
+          <legend class="visually-hidden">主面板背景</legend>
+          <label class="choice"><input type="radio" name="focus-background" value="courtyard" checked><span>庭院合照</span></label>
+          <label class="choice"><input type="radio" name="focus-background" value="portraits"><span>四人立绘</span></label>
+        </fieldset>
+        <a class="button quiet" href="09-settings.html">设置</a>
+      </div>
+    </header>
+    <div class="dashboard">
+      <section class="focus-hero">
+        <div class="focus-art" aria-hidden="true">
+          <img class="focus-photo" src="../9nine动画bd图/bf3c23be7d54f185ccd0a0e7f17a2dc0138987192.jpg" alt="">
+          <img class="focus-group" src="../9nine动画bd图/1.png" alt="">
+        </div>
+        <div class="focus-content">
+          <p class="kicker"><span class="dot green"></span>计时中</p>
+          <h1 id="focus-heading">距离下次短休</h1>
+          <p class="clock" id="timer" role="timer" aria-labelledby="focus-heading">07:24</p>
+          <p class="muted hint">短休 20 秒，看看约 6 米外</p>
+          <div class="button-row">
+            <a class="button primary" href="03-short-break.html" >立即短休</a>
+            <a class="button secondary" href="07-paused.html">暂停 30 分钟</a>
+          </div>
+        </div>
+      </section>
+      <div class="focus-details">
+        <section class="stat" aria-label="本轮用屏">
+          <div class="stat-heading"><p>本轮已用屏</p><strong id="elapsed">32:36 / 50:00</strong></div>
+          <div class="track" aria-hidden="true"><span id="focus-progress" style="width:65.2%"></span></div>
+          <div class="timeline" aria-hidden="true"><span>0</span><span>20</span><span>40</span><span>50 分钟</span></div>
+        </section>
+        <section class="stat" aria-label="下次长休">
+          <div class="stat-heading"><p>下次长休</p><strong id="next-long">17:24</strong></div>
+          <small>长休 <span id="focus-long-minutes">5</span> 分钟，结束后开始新一轮</small>
+        </section>
+      </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

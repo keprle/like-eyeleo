@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>托盘菜单 · 望远</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="preview.js" defer></script>
+</head>
+<body data-page="tray">
+<main class="stage desktop-stage">
+  <a class="review-link" href="index.html"><span aria-hidden="true">‹</span> 场景总览</a>
+  <div class="desktop-center" id="tray-closed" hidden><p role="status" id="tray-status">托盘菜单已收起</p></div>
+  <section class="corner tray-menu" id="tray-menu" aria-label="望远托盘菜单">
+    <header class="tray-heading"><span class="brand"><span class="mark" aria-hidden="true"><span class="eye"></span></span><span>望远</span></span><p class="muted"><span class="dot green"></span><span id="tray-reminder-label">下次短休还有</span> <span id="timer">07:24</span></p></header>
+    <nav aria-label="托盘操作">
+      <a class="menu-item" href="01-focus.html"><span aria-hidden="true">↗</span>打开主面板</a>
+      <a class="menu-item" href="03-short-break.html"><span aria-hidden="true">◷</span>立即短休</a>
+      <details class="dnd-options" id="dnd-options">
+        <summary class="menu-item"><span aria-hidden="true">Ⅱ</span>免打扰 <span class="menu-chevron" aria-hidden="true">›</span></summary>
+        <div class="dnd-panel">
+          <div class="dnd-presets" aria-label="免打扰时长">
+            <a class="button secondary" href="07-paused.html" data-pause-minutes="15">15 分钟</a>
+            <a class="button secondary" href="07-paused.html" data-pause-minutes="30">30 分钟</a>
+            <a class="button secondary" href="07-paused.html" data-pause-minutes="60">1 小时</a>
+          </div>
+          <form id="dnd-form" class="dnd-time">
+            <label for="dnd-time">恢复时间</label>
+            <input type="time" id="dnd-time" required>
+            <button class="button primary" type="submit">确定</button>
+          </form>
+          <a class="button quiet dnd-manual" href="07-paused.html" data-pause-manual>直到我恢复</a>
+        </div>
+      </details>
+      <a class="menu-item" href="09-settings.html"><span aria-hidden="true">⚙</span>设置</a>
+      <button class="menu-item" id="tray-exit" type="button"><span aria-hidden="true">×</span>退出</button>
+    </nav>
+  </section>
+  <footer class="taskbar" aria-label="模拟任务栏"><button class="mark" type="button" aria-expanded="true" aria-controls="tray-menu" id="tray-toggle" aria-label="望远托盘菜单"><span class="eye" aria-hidden="true"></span></button><span class="taskbar-time" aria-hidden="true">14:20</span></footer>
+</main>
+</body>
+</html>

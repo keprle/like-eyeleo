@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设置 · 望远</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="preview.js" defer></script>
+</head>
+<body data-page="settings">
+<main class="stage">
+  <a class="review-link" href="index.html"><span aria-hidden="true">‹</span> 场景总览</a>
+  <section class="window settings-window" aria-labelledby="settings-title">
+    <header class="window-header"><span class="brand"><span class="mark" aria-hidden="true"><span class="eye"></span></span><span>望远</span></span><a class="button quiet" href="01-focus.html" >返回主面板</a></header>
+    <form class="settings-body" id="settings-form">
+      <h1 id="settings-title">设置</h1>
+      <div class="settings-grid">
+        <section class="settings-card" aria-labelledby="reminder-settings">
+          <h2 id="reminder-settings">休息提醒</h2>
+          <div class="rule"><strong>20-20-20 短休</strong>每 20 分钟，看向约 6 米外 20 秒。</div>
+          <fieldset class="setting-row radio-set">
+            <legend class="visually-hidden">长休时长</legend>
+            <span aria-hidden="true">长休时长</span>
+            <span class="radio-set"><label class="choice"><input type="radio" name="minutes" value="3"><span>3 分钟</span></label><label class="choice"><input type="radio" name="minutes" value="5" checked><span>5 分钟</span></label><label class="choice"><input type="radio" name="minutes" value="10"><span>10 分钟</span></label></span>
+          </fieldset>
+          <p class="setting-row muted">每累计用屏 50 分钟提醒一次</p>
+          <div class="setting-row"><label for="sound">提示音</label><label class="switch"><input id="sound" name="sound" type="checkbox"><span aria-hidden="true"></span></label></div>
+          <div class="setting-row"><label for="startup">开机启动</label><label class="switch"><input id="startup" name="startup" type="checkbox"><span aria-hidden="true"></span></label></div>
+        </section>
+        <section class="settings-card" aria-labelledby="character-settings">
+          <h2 id="character-settings">短休角色</h2>
+          <figure class="character-preview" id="character-preview" style="background:#f2eafa">
+            <img src="../9nine动画bd图/新海天（终.png" alt="" data-character-image>
+            <figcaption id="character-name">新海天</figcaption>
+          </figure>
+          <fieldset class="radio-set character-choices">
+            <legend class="visually-hidden">选择角色</legend>
+            <label class="choice"><input type="radio" name="character" value="sora" checked><span><img src="../9nine动画bd图/新海天（终.png" alt="" >新海天</span></label>
+            <label class="choice"><input type="radio" name="character" value="miyako"><span><img src="../9nine动画bd图/喵都（终.png" alt="" >喵都</span></label>
+            <label class="choice"><input type="radio" name="character" value="shia"><span><img src="../9nine动画bd图/希亚（终.png" alt="" >希亚</span></label>
+            <label class="choice"><input type="radio" name="character" value="senpai"><span><img src="../9nine动画bd图/学姐（终.png" alt="" >学姐</span></label>
+            <label class="choice"><input type="radio" name="character" value="random"><span><span class="random-symbol" aria-hidden="true">⤨</span>随机</span></label>
+          </fieldset>
+        </section>
+      </div>
+      <div class="settings-footer">
+        <output id="settings-status" role="status">设置应用于本次预览</output>
+        <div class="button-row"><a class="button secondary" href="03-short-break.html" >预览短休</a><a class="button quiet" href="05-long-break.html" >预览长休</a><button class="button primary" type="submit">应用设置</button></div>
+      </div>
+    </form>
+  </section>
+</main>
+</body>
+</html>
