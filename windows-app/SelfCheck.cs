@@ -4,6 +4,8 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -33,8 +35,15 @@ namespace WangYuan
         private static void VerifyIcon(string directory)
         {
             var exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+            var panelFrames = DesktopApp.LoadPanelIcon().Decoder.Frames;
+            foreach (int size in new[] { 16, 32, 48, 256 })
+            {
+                Check(System.Linq.Enumerable.Any(panelFrames, frame => frame.PixelWidth == size && frame.PixelHeight == size),
+                    "Panel icon contains a native " + size + "-pixel frame");
+            }
             using (var shellIcon = System.Drawing.Icon.ExtractAssociatedIcon(exe))
-            using (var embedded = DesktopApp.LoadAppIcon(shellIcon.Size))
+            using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("AppIcon"))
+            using (var embedded = new System.Drawing.Icon(stream, shellIcon.Size))
             using (var shellBitmap = shellIcon.ToBitmap())
             using (var rawBitmap = embedded.ToBitmap())
             using (var embeddedBitmap = new System.Drawing.Bitmap(rawBitmap, shellBitmap.Size))
@@ -46,22 +55,40 @@ namespace WangYuan
                     for (int x = 0; x < shellBitmap.Width; x++)
                     {
                         var shell = shellBitmap.GetPixel(x, y);
-                        var tray = embeddedBitmap.GetPixel(x, y);
-                        difference += Math.Abs(shell.A - tray.A);
-                        if (shell.A > 200 && tray.A > 200)
-                            difference += Math.Abs(shell.R - tray.R) + Math.Abs(shell.G - tray.G) + Math.Abs(shell.B - tray.B);
+                        var panel = embeddedBitmap.GetPixel(x, y);
+                        difference += Math.Abs(shell.A - panel.A);
+                        if (shell.A > 200 && panel.A > 200)
+                            difference += Math.Abs(shell.R - panel.R) + Math.Abs(shell.G - panel.G) + Math.Abs(shell.B - panel.B);
                     }
                 shellBitmap.Save(Path.Combine(directory, "shell-icon.png"), System.Drawing.Imaging.ImageFormat.Png);
                 embeddedBitmap.Save(Path.Combine(directory, "embedded-icon.png"), System.Drawing.Imaging.ImageFormat.Png);
-                Check(difference / (double)area < 18, "File and tray use the same artwork, difference " + (difference / (double)area));
+                Check(difference / (double)area < 18, "File and panel use the same portrait, difference " + (difference / (double)area));
             }
-            using (var trayIcon = DesktopApp.LoadAppIcon(new System.Drawing.Size(16, 16)))
+            using (var trayIcon = DesktopApp.LoadTrayIcon(new System.Drawing.Size(16, 16)))
             using (var trayBitmap = trayIcon.ToBitmap())
             {
                 Check(trayBitmap.Width == 16 && trayBitmap.Height == 16, "Tray icon has a native 16-pixel frame");
                 trayBitmap.Save(Path.Combine(directory, "tray-icon.png"), System.Drawing.Imaging.ImageFormat.Png);
                 Check(trayBitmap.GetPixel(0, 0).A == 0 && trayBitmap.GetPixel(8, 8).A >= 230,
                     "Tray artwork preserves its outline");
+            }
+            using (var tray = DesktopApp.LoadTrayIcon(new System.Drawing.Size(32, 32)))
+            using (var trayBitmap = tray.ToBitmap())
+            using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("AppIcon"))
+            using (var portrait = new System.Drawing.Icon(stream, new System.Drawing.Size(32, 32)))
+            using (var portraitBitmap = portrait.ToBitmap())
+            {
+                int trayOpaque = 0;
+                int portraitOpaque = 0;
+                for (int y = 0; y < 32; y++)
+                    for (int x = 0; x < 32; x++)
+                    {
+                        if (trayBitmap.GetPixel(x, y).A >= 230) trayOpaque++;
+                        if (portraitBitmap.GetPixel(x, y).A >= 230) portraitOpaque++;
+                    }
+                Check(portraitOpaque > trayOpaque * 1.4, "The portrait occupies more of the taskbar icon");
+                portraitBitmap.Save(Path.Combine(directory, "taskbar-icon.png"));
+                trayBitmap.Save(Path.Combine(directory, "full-body-icon.png"));
             }
         }
 
@@ -153,19 +180,71 @@ namespace WangYuan
             clock.Sleeping = true;
             clock.Advance(1801, deadline.AddSeconds(1));
             Check(!clock.Paused && clock.Elapsed == 33, "Custom time can elapse during sleep without counting screen time");
+
+            clock = new BreakTimer();
+            clock.Start(BreakKind.Long);
+            clock.Advance(180);
+            clock.Locked = true;
+            clock.Advance(30, now, 30);
+            Check(clock.Current == Notice.None && clock.RestRemaining == 90, "Long rest counts locked time without a desktop popup");
+            clock.Locked = false;
+            Check(clock.Current == Notice.Long && clock.LongStarts == 1, "Unlock resumes the same long rest");
+            clock.Locked = true;
+            clock.Sleeping = true;
+            clock.Advance(0, now, 120);
+            Check(clock.Current == Notice.None && clock.Elapsed == 0 && clock.RestRemaining == 0,
+                "Sleep completes an active long break without charging screen time");
+            clock.Sleeping = false;
+            clock.Advance(30);
+            Check(clock.Current == Notice.None, "Wake while locked leaves completion pending");
+            clock.Locked = false;
+            Check(clock.Current == Notice.Complete && clock.CompletedKind == BreakKind.Long && clock.CompletionRemaining == 8,
+                "Unlock presents the full completion notice");
+            clock.Advance(8);
+            Check(clock.Current == Notice.None && clock.Elapsed == 8, "Completion is shown once and a fresh round starts on unlock");
+
+            clock = new BreakTimer { LongMinutes = 3 };
+            clock.Advance(600);
+            clock.Start(BreakKind.Long);
+            clock.Locked = true;
+            clock.Advance(240, now, 240);
+            clock.Locked = false;
+            Check(clock.Current == Notice.Complete && clock.Elapsed == 0 && clock.CompletionRemaining == 8,
+                "Extra time locked after a long rest preserves the fresh round and completion");
+
+            clock = new BreakTimer();
+            clock.Advance(1200);
+            clock.Locked = true;
+            clock.Advance(60, now, 60);
+            clock.Locked = false;
+            Check(clock.Current == Notice.Short && clock.RestRemaining == 20 && clock.Elapsed == 1200,
+                "Lock does not advance a short rest");
+            clock.Skip();
+            clock.Start(BreakKind.Long);
+            clock.SnoozeLong();
+            clock.Locked = true;
+            clock.Advance(600, now, 600);
+            clock.Locked = false;
+            Check(clock.Current == Notice.SnoozedLong && clock.UntilLong == 300 && clock.Elapsed == 1200,
+                "Lock does not advance a deferred long reminder");
         }
 
         private static void VerifyWindows(string directory)
         {
             var app = new DesktopApp { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var clock = new BreakTimer();
-            var home = Capture(directory, "focus", Views.Focus(app), clock, 780, Placement.Center, true);
+            var focus = Views.Focus(app);
+            var home = Capture(directory, "focus", focus, clock, 780, Placement.Center, true);
+            var panelHandle = new WindowInteropHelper(home).Handle;
+            Check(home.ShowInTaskbar && SendMessage(panelHandle, 0x007F, new IntPtr(1), IntPtr.Zero) != IntPtr.Zero,
+                "The main panel supplies a native large window icon to the taskbar");
+            VerifyFocusPosition(focus, home);
             var settings = Views.Settings(app);
             Find<RadioButton>(settings.Body, "随机").IsChecked = true;
             Capture(directory, "settings", settings, clock, 860, Placement.Center);
             var tray = Views.Tray(app, clock);
-            Capture(directory, "tray", tray, clock, 320, Placement.Tray, afterOpen: () =>
-                Find<Button>(tray.Body, "免打扰").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
+            Capture(directory, "tray", tray, clock, 320, Placement.Tray, afterOpen: () => VerifyPauseChoices(tray));
+            VerifyTrayPosition(app, clock);
             home.Activate();
             Pump();
             var foreground = GetForegroundWindow();
@@ -195,10 +274,89 @@ namespace WangYuan
             app.Shutdown();
         }
 
+        private static void VerifyPauseChoices(View view)
+        {
+            var toggle = Find<Button>(view.Body, "免打扰");
+            var preset = Find<Button>(view.Body, "15 分钟");
+            Check(toggle != null && toggle.IsVisible && preset != null && !preset.IsVisible,
+                "DND entry is visible before expanding its options");
+            toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump();
+            foreach (string label in new[] { "15 分钟", "30 分钟", "1 小时", "直到我恢复" })
+            {
+                var option = Find<Button>(view.Body, label);
+                Check(option != null && option.IsVisible, "DND option is visible: " + label);
+            }
+            var time = Find<TextBox>(view.Body, "恢复时间，24 小时制");
+            Check(time != null && time.IsVisible, "Custom DND time is visible");
+        }
+
+        private static void VerifyFocusPosition(View view, DesktopWindow home)
+        {
+            System.Drawing.Rectangle original;
+            Check(home.TryGetBounds(out original), "Main panel has native window bounds");
+            var toggle = Find<Button>(view.Body, "免打扰");
+            var preset = Find<Button>(view.Body, "15 分钟");
+            for (int i = 0; i < 3; i++)
+            {
+                VerifyPauseChoices(view);
+                Check(PresentationSource.FromVisual(preset) != PresentationSource.FromVisual(toggle),
+                    "The choices use a separate popup surface");
+                System.Drawing.Rectangle expanded;
+                Check(home.TryGetBounds(out expanded) && expanded == original, "Opening DND keeps the main panel fixed");
+                toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump();
+                System.Drawing.Rectangle collapsed;
+                Check(!preset.IsVisible && home.TryGetBounds(out collapsed) && collapsed == original,
+                    "Closing DND keeps the main panel fixed");
+            }
+            VerifyPauseChoices(view);
+            var escape = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(preset), 0, Key.Escape)
+            {
+                RoutedEvent = Keyboard.PreviewKeyDownEvent
+            };
+            preset.RaiseEvent(escape);
+            Pump();
+            Check(escape.Handled && !preset.IsVisible, "Escape dismisses the main panel DND popup");
+        }
+
+        private static void VerifyTrayPosition(DesktopApp app, BreakTimer clock)
+        {
+            var tray = Views.Tray(app, clock);
+            var area = System.Windows.Forms.Screen.PrimaryScreen.WorkingArea;
+            var anchor = new System.Drawing.Point(area.Right - 12, area.Bottom - 12);
+            var menu = new DesktopWindow("Tray position check", tray.Body, 320, Placement.Tray, anchor);
+            menu.Open();
+            try
+            {
+                Pump();
+                System.Drawing.Rectangle original;
+                Check(menu.TryGetBounds(out original) && original.Bottom == anchor.Y, "Tray opens above its anchor");
+                var toggle = Find<Button>(tray.Body, "免打扰");
+                for (int i = 0; i < 3; i++)
+                {
+                    toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Pump();
+                    System.Drawing.Rectangle expanded;
+                    Check(menu.TryGetBounds(out expanded) && expanded.Height > original.Height &&
+                        expanded.Bottom == original.Bottom && expanded.Right == original.Right && menu.IsWithinMonitor(),
+                        "Expanded tray grows upwards from its original anchor: " + original + " to " + expanded);
+                    toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Pump();
+                    System.Drawing.Rectangle collapsed;
+                    Check(menu.TryGetBounds(out collapsed) && collapsed == original,
+                        "Collapsed tray returns to its original bounds: " + original + " to " + collapsed);
+                }
+            }
+            finally { menu.Close(); }
+        }
+
         private static T Find<T>(DependencyObject root, string name) where T : FrameworkElement
         {
             var match = root as T;
-            if (match != null && AutomationProperties.GetName(match) == name) return match;
+            var button = root as Button;
+            if (match != null && (AutomationProperties.GetName(match) == name || (button != null && button.Content as string == name)))
+                return match;
             foreach (var child in LogicalTreeHelper.GetChildren(root))
             {
                 var element = child as DependencyObject;
@@ -221,6 +379,7 @@ namespace WangYuan
             double width, Placement placement, bool keepOpen = false, Action afterOpen = null)
         {
             var window = new DesktopWindow(name, view.Body, width, placement);
+            if (keepOpen) window.Icon = DesktopApp.LoadPanelIcon();
             view.Update(clock);
             window.Open();
             Pump();
@@ -254,5 +413,6 @@ namespace WangYuan
         }
 
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
     }
 }

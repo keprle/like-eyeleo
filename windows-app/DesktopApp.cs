@@ -2,10 +2,12 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Media;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Drawing = System.Drawing;
@@ -13,7 +15,7 @@ using Forms = System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("望远")]
 [assembly: System.Reflection.AssemblyDescription("屏幕休息提醒")]
-[assembly: System.Reflection.AssemblyVersion("0.2.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.2.5.0")]
 
 namespace WangYuan
 {
@@ -23,6 +25,8 @@ namespace WangYuan
         private readonly Stopwatch monotonic = Stopwatch.StartNew();
         private readonly Random random = new Random();
         private double lastTick;
+        private ulong lastLongTick;
+        private int lastPresentedLong;
         private double nextPositionCheck;
         private BreakTimer demo;
         private int demoCharacter;
@@ -36,7 +40,7 @@ namespace WangYuan
         private DesktopWindow trayMenu;
         private View trayView;
         private Forms.NotifyIcon trayIcon;
-        private Drawing.Icon icon;
+        private Drawing.Icon trayArtwork;
         private DispatcherTimer heartbeat;
         private EventWaitHandle reopen;
         internal Preferences Options { get; private set; }
@@ -71,8 +75,8 @@ namespace WangYuan
             reopen = signal;
             Options = Preferences.Load();
             timer.LongMinutes = Options.Minutes;
-            icon = LoadAppIcon(Forms.SystemInformation.SmallIconSize);
-            trayIcon = new Forms.NotifyIcon { Icon = icon, Text = "望远", Visible = true };
+            trayArtwork = LoadTrayIcon(Forms.SystemInformation.SmallIconSize);
+            trayIcon = new Forms.NotifyIcon { Icon = trayArtwork, Text = "望远", Visible = true };
             trayIcon.MouseClick += delegate(object sender, Forms.MouseEventArgs e)
             {
                 if (e.Button == Forms.MouseButtons.Left || e.Button == Forms.MouseButtons.Right)
@@ -84,6 +88,7 @@ namespace WangYuan
             if (!hidden) ShowHome();
             monotonic.Restart();
             lastTick = 0;
+            lastLongTick = GetTickCount64();
             heartbeat = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(200) };
             heartbeat.Tick += delegate
             {
@@ -98,10 +103,14 @@ namespace WangYuan
             double now = monotonic.Elapsed.TotalSeconds;
             double step = now - lastTick;
             lastTick = now;
-            timer.Advance(step);
+            ulong longNow = GetTickCount64();
+            double longStep = (longNow - lastLongTick) / 1000.0;
+            lastLongTick = longNow;
+            var localNow = DateTimeOffset.Now;
+            timer.Advance(step, localNow, longStep);
             if (demo != null)
             {
-                demo.Advance(step);
+                demo.Advance(step, localNow, longStep);
                 if (timer.Current != Notice.None || timer.Paused || (demo.Current == Notice.None && !demo.Locked && !demo.Sleeping))
                     demo = null;
             }
@@ -180,8 +189,7 @@ namespace WangYuan
                 page == "设置" ? 860 : page == "暂停提醒" ? 556 : 780, Placement.Center);
             panel = window;
             panel.ShowActivated = activate;
-            if (icon != null) panel.Icon = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty,
-                System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+            panel.Icon = LoadPanelIcon();
             panel.Closed += delegate
             {
                 panel = null;
@@ -250,8 +258,6 @@ namespace WangYuan
             else timer.Skip();
             Refresh();
         }
-
-        internal void Pause() { PauseFor(BreakTimer.PauseLength / 60); }
 
         internal void PauseFor(int minutes)
         {
@@ -349,6 +355,8 @@ namespace WangYuan
 
         private void Refresh()
         {
+            bool newLong = lastPresentedLong != timer.LongStarts;
+            lastPresentedLong = timer.LongStarts;
             if (panelPage == "暂停提醒" && !timer.Paused) ShowPanel("主面板", false);
             if (panelView != null) panelView.Update(timer);
             if (trayView != null) trayView.Update(timer);
@@ -380,7 +388,7 @@ namespace WangYuan
                         popup.Closing += PreventCoverClose;
                     }
                     popup.Open();
-                    if (Options.Sound && demo == null && (notice == Notice.Warning || notice == Notice.Short || covering))
+                    if (Options.Sound && demo == null && (notice == Notice.Warning || notice == Notice.Short || (covering && newLong)))
                         SystemSounds.Asterisk.Play();
                 }
             }
@@ -441,13 +449,21 @@ namespace WangYuan
             SystemEvents.SessionSwitch -= SessionSwitch;
             SystemEvents.PowerModeChanged -= PowerChanged;
             if (trayIcon != null) trayIcon.Dispose();
-            if (icon != null) icon.Dispose();
+            if (trayArtwork != null) trayArtwork.Dispose();
         }
 
-        internal static Drawing.Icon LoadAppIcon(Drawing.Size size)
+        internal static BitmapFrame LoadPanelIcon()
         {
             using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("AppIcon"))
+                return BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        }
+
+        internal static Drawing.Icon LoadTrayIcon(Drawing.Size size)
+        {
+            using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("TrayIcon"))
                 return new Drawing.Icon(stream, size);
         }
+
+        [DllImport("kernel32.dll")] private static extern ulong GetTickCount64();
     }
 }

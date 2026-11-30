@@ -21,6 +21,7 @@ namespace WangYuan
         internal double CompletionRemaining { get; private set; }
         internal double RestRemaining { get; private set; }
         internal double RestLength { get; private set; }
+        internal int LongStarts { get; private set; }
         internal bool Paused { get { return PauseRemaining > 0; } }
         internal bool PausedManually { get { return double.IsPositiveInfinity(PauseRemaining); } }
         internal bool Locked;
@@ -53,7 +54,7 @@ namespace WangYuan
             Advance(seconds, DateTimeOffset.Now);
         }
 
-        internal void Advance(double seconds, DateTimeOffset now)
+        internal void Advance(double seconds, DateTimeOffset now, double? longSeconds = null)
         {
             if (PausedManually) return;
             if (PauseDeadline.HasValue)
@@ -70,6 +71,16 @@ namespace WangYuan
                 PauseRemaining -= step;
                 seconds -= step;
             }
+            // A long break already in progress counts time away, including sleep.
+            if (active == BreakKind.Long)
+            {
+                double step = Math.Min(longSeconds ?? seconds, RestRemaining);
+                RestRemaining -= step;
+                if (RestRemaining > 0) return;
+                seconds = Math.Max(0, seconds - step);
+                End(true);
+            }
+            // Keep any completion ready to show when the desktop is available again.
             if (Locked || Sleeping) return;
             while (seconds > 0)
             {
@@ -101,6 +112,7 @@ namespace WangYuan
             else
             {
                 longDeferred = false;
+                LongStarts++;
             }
             CompletionRemaining = 0;
             active = kind;

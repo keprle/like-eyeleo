@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$Source,
-    [Parameter(Mandatory)][string]$Destination
+    [Parameter(Mandatory)][string]$Destination,
+    [switch]$Portrait
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,6 +44,11 @@ $sizes = @(16, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 80, 96, 128, 256)
 $frames = [System.Collections.Generic.List[byte[]]]::new()
 $art = [System.Drawing.Image]::FromFile($Source)
 try {
+    $bounds = [Drawing.Rectangle]::new(0, 0, $art.Width, $art.Height)
+    if ($Portrait) {
+        # Crop upper-left.png around the headdress, glasses, and shoulders.
+        $bounds = [Drawing.Rectangle]::new(60, 0, 1028, 1028)
+    }
     foreach ($size in $sizes) {
         $frame = [System.Drawing.Bitmap]::new($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
         try {
@@ -51,11 +57,12 @@ try {
                 $graphics.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy
                 $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
                 $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-                $scale = ($size - 2) / [Math]::Max($art.Width, $art.Height)
-                $width = [int][Math]::Round($art.Width * $scale)
-                $height = [int][Math]::Round($art.Height * $scale)
-                $graphics.DrawImage($art, [int][Math]::Floor(($size - $width) / 2),
+                $scale = ($size - 2) / [Math]::Max($bounds.Width, $bounds.Height)
+                $width = [int][Math]::Round($bounds.Width * $scale)
+                $height = [int][Math]::Round($bounds.Height * $scale)
+                $destinationRect = [Drawing.Rectangle]::new([int][Math]::Floor(($size - $width) / 2),
                     [int][Math]::Floor(($size - $height) / 2), $width, $height)
+                $graphics.DrawImage($art, $destinationRect, $bounds, [Drawing.GraphicsUnit]::Pixel)
             } finally { $graphics.Dispose() }
 
             $buffer = [System.IO.MemoryStream]::new()

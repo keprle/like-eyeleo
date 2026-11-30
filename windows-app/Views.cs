@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 
@@ -35,9 +37,14 @@ namespace WangYuan
             var clock = Ui.Clock(82, 1);
             Ui.Label(clock, "距离下一次休息");
             var hint = Ui.Text("", 14, Ui.Muted, false, 4);
-            var pause = Ui.Button("暂停 30 分钟", app.Pause, ButtonLook.Secondary);
+            var choices = PauseChoices(app);
+            choices.BorderBrush = Ui.Line;
+            choices.BorderThickness = new Thickness(1);
+            var options = new Popup { Child = choices, Placement = PlacementMode.Bottom, VerticalOffset = 6, AllowsTransparency = true };
+            var pause = Ui.Button("免打扰", () => options.IsOpen = !options.IsOpen, ButtonLook.Secondary);
+            options.PlacementTarget = pause;
             var start = Ui.Button("立即短休", delegate { app.Start(BreakKind.Short); });
-            var copy = Ui.Stack(state, title, clock, hint, Ui.Row(20, start, pause));
+            var copy = Ui.Stack(state, title, clock, hint, Ui.Row(20, start, pause), options);
             copy.Margin = new Thickness(26);
             var hero = new Grid { MinHeight = 299, Background = Ui.Brush("#F7F3FC") };
             var artwork = new Grid { HorizontalAlignment = HorizontalAlignment.Right, IsHitTestVisible = false };
@@ -68,7 +75,41 @@ namespace WangYuan
             details.Margin = new Thickness(0, 12, 0, 0);
             var dashboard = Ui.Stack(Ui.Surface(hero, 18, Brushes.Transparent, new Thickness(0), Ui.Brush("#EEE8F7")), details);
             dashboard.Margin = new Thickness(23);
-            return new View(Frame(dashboard, "设置", app.ShowSettings), timer =>
+            var frame = Frame(dashboard, "设置", app.ShowSettings);
+            Window owner = null;
+            EventHandler dismiss = (sender, e) => options.IsOpen = false;
+            options.Opened += delegate
+            {
+                owner = Window.GetWindow(pause);
+                if (owner != null)
+                {
+                    owner.Deactivated += dismiss;
+                    owner.LocationChanged += dismiss;
+                }
+                choices.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+            };
+            options.Closed += delegate
+            {
+                if (owner == null) return;
+                owner.Deactivated -= dismiss;
+                owner.LocationChanged -= dismiss;
+                owner = null;
+            };
+            pause.Unloaded += delegate { options.IsOpen = false; };
+            frame.PreviewMouseDown += delegate
+            {
+                if (!pause.IsMouseOver && !choices.IsMouseOver) options.IsOpen = false;
+            };
+            KeyEventHandler escape = delegate(object sender, KeyEventArgs e)
+            {
+                if (e.Key != Key.Escape || !options.IsOpen) return;
+                options.IsOpen = false;
+                pause.Focus();
+                e.Handled = true;
+            };
+            frame.PreviewKeyDown += escape;
+            choices.PreviewKeyDown += escape;
+            return new View(frame, timer =>
             {
                 bool nextLongBreak = timer.NextIsLong;
                 title.Text = nextLongBreak ? "距离下次长休" : "距离下次短休";
@@ -82,6 +123,7 @@ namespace WangYuan
                 state.Text = resting ? "●  休息中" : "●  计时中";
                 start.IsEnabled = !resting;
                 pause.IsEnabled = !resting;
+                if (resting) options.IsOpen = false;
             });
         }
 
@@ -250,10 +292,7 @@ namespace WangYuan
             heading.Margin = new Thickness(12, 9, 12, 10);
             var choices = PauseChoices(app);
             choices.Visibility = Visibility.Collapsed;
-            var pause = Ui.MenuButton("Ⅱ", "免打扰", delegate
-            {
-                choices.Visibility = choices.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-            });
+            var pause = Ui.MenuButton("Ⅱ", "免打扰", () => TogglePauseChoices(choices));
             var resume = Ui.MenuButton("▷", "立即恢复", app.Resume);
             var rest = Ui.MenuButton("◷", "立即短休", delegate { app.Start(BreakKind.Short); });
             var buttons = new FrameworkElement[] { Ui.MenuButton("⌂", "打开主面板", app.ShowHome), rest, pause, choices, resume,
@@ -278,6 +317,12 @@ namespace WangYuan
             });
             view.Update(timer);
             return view;
+        }
+
+        private static void TogglePauseChoices(Border choices)
+        {
+            choices.Visibility = choices.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            if (choices.Visibility == Visibility.Visible) choices.BringIntoView();
         }
 
         private static Border PauseChoices(DesktopApp app)

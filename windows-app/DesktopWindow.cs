@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 using Drawing = System.Drawing;
 
@@ -17,12 +18,13 @@ namespace WangYuan
         private readonly Drawing.Point anchor;
         private IntPtr handle;
         private bool positioning;
+        private bool trayRepositionPending;
 
-        internal DesktopWindow(string title, UIElement content, double width, Placement placement)
+        internal DesktopWindow(string title, UIElement content, double width, Placement placement, Drawing.Point? anchor = null)
         {
             this.placement = placement;
-            anchor = Forms.Cursor.Position;
-            target = Forms.Screen.FromPoint(anchor);
+            this.anchor = anchor ?? Forms.Cursor.Position;
+            target = Forms.Screen.FromPoint(this.anchor);
             Title = title;
             Content = content;
             Width = width;
@@ -76,23 +78,48 @@ namespace WangYuan
                 }
             }
             else Reposition();
-            SizeChanged += delegate { if (IsVisible) Reposition(); };
+            SizeChanged += delegate
+            {
+                if (!IsVisible) return;
+                if (placement != Placement.Tray)
+                {
+                    Reposition();
+                    return;
+                }
+                if (trayRepositionPending) return;
+
+                // SizeToContent updates the native window after WPF raises SizeChanged.
+                trayRepositionPending = true;
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(delegate
+                {
+                    trayRepositionPending = false;
+                    if (IsVisible) Reposition();
+                }));
+            };
             Show();
             Reposition();
         }
 
         internal void Reposition()
         {
+            Drawing.Rectangle rect;
+            if (!TryGetBounds(out rect)) return;
+            ArrangeAt(rect.Width, rect.Height, placement == Placement.Cover);
+        }
+
+        internal bool TryGetBounds(out Drawing.Rectangle bounds)
+        {
             NativeRect rect;
-            if (handle == IntPtr.Zero || !GetWindowRect(handle, out rect)) return;
-            ArrangeAt(rect.Right - rect.Left, rect.Bottom - rect.Top, placement == Placement.Cover);
+            bounds = Drawing.Rectangle.Empty;
+            if (handle == IntPtr.Zero || !GetWindowRect(handle, out rect)) return false;
+            bounds = Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
+            return true;
         }
 
         internal bool IsWithinMonitor()
         {
-            NativeRect rect;
-            if (handle == IntPtr.Zero || !GetWindowRect(handle, out rect)) return false;
-            var actual = new Drawing.Rectangle(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
+            Drawing.Rectangle actual;
+            if (!TryGetBounds(out actual)) return false;
             var expected = placement == Placement.Cover ? target.Bounds : target.WorkingArea;
             if (placement == Placement.Cover) return actual == expected;
             if (!expected.Contains(actual)) return false;

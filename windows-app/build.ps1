@@ -36,12 +36,16 @@ $arguments += $references | ForEach-Object { "/reference:$_" }
 $arguments += $artArgs
 $arguments += $sources
 $iconFile = Join-Path ([IO.Path]::GetTempPath()) ("wangyuan-" + [guid]::NewGuid().ToString('N') + ".ico")
+$trayIconFile = [IO.Path]::ChangeExtension($iconFile, '.tray.ico')
+$iconSource = Join-Path $artDir '四角色透明PNG\upper-left.png'
 try {
-    & (Join-Path $root 'New-AppIcon.ps1') -Source (Join-Path $artDir '四角色透明PNG\upper-left.png') -Destination $iconFile
-    $arguments += "/win32icon:$iconFile", "/resource:$iconFile,AppIcon,public"
+    & (Join-Path $root 'New-AppIcon.ps1') -Source $iconSource -Destination $iconFile -Portrait
+    & (Join-Path $root 'New-AppIcon.ps1') -Source $iconSource -Destination $trayIconFile
+    $arguments += "/win32icon:$iconFile", "/resource:$iconFile,AppIcon,public", "/resource:$trayIconFile,TrayIcon,public"
     & (Join-Path $framework 'csc.exe') @arguments
     if ($LASTEXITCODE -ne 0) { throw "编译失败（$LASTEXITCODE）" }
 } finally {
     if (Test-Path -LiteralPath $iconFile) { Remove-Item -LiteralPath $iconFile }
+    if (Test-Path -LiteralPath $trayIconFile) { Remove-Item -LiteralPath $trayIconFile }
 }
 Write-Output $exe
